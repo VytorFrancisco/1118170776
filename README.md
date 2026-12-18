@@ -10,6 +10,7 @@ npm run dev        # http://localhost:3000
 npm run build      # validação de tipos + bundle de produção
 npm run typecheck  # tsc --noEmit
 npm run icons      # regenera os ícones PNG/SVG do PWA
+npm run publicar -- "mensagem do commit"   # add + commit + push e confere o SHA no GitHub
 ```
 
 > Node portátil: nesta máquina o runtime está em
