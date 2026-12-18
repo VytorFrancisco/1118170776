@@ -1,4 +1,4 @@
-import type { ConfigApp, IntervaloRevisao } from '@/types';
+import type { ConfigApp, EstrategiaEdital, IntervaloRevisao } from '@/types';
 
 export const APP_NOME = 'FocoEdital';
 export const SCHEMA_VERSAO = 1;
@@ -58,3 +58,23 @@ export const FORMATOS = [
   { valor: 'multipla', rotulo: 'Múltipla escolha (A-E)' },
   { valor: 'certo_errado', rotulo: 'Certo / Errado' },
 ] as const;
+
+/** Rótulos e cores do Analisador Estratégico de Edital. */
+export const ROTULO_ESTRATEGIA: Record<EstrategiaEdital, string> = {
+  prioridade_alta: 'Prioridade alta',
+  tiro_curto: 'Tiro curto',
+  base: 'Base',
+};
+
+export const COR_ESTRATEGIA: Record<EstrategiaEdital, 'erro' | 'ok' | 'neutra'> = {
+  prioridade_alta: 'erro',
+  tiro_curto: 'ok',
+  base: 'neutra',
+};
+
+/** Descrição de cada tag estratégica, exibida no card do Plano de Guerra. */
+export const DESCRICAO_ESTRATEGIA: Record<EstrategiaEdital, string> = {
+  prioridade_alta: 'Muitos tópicos e palavras de alta incidência: começa a semana.',
+  tiro_curto: 'Poucos tópicos cobrados com frequência: fecha rápido e vira pontos.',
+  base: 'Fundamento do edital: ritmo constante, sem pular os tópicos curtos.',
+};

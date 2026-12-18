@@ -119,6 +119,7 @@ export function criarEstadoInicial(agora = new Date()): AppState {
     sessoes,
     fixacoes,
     ciclo: null,
+    edital: null,
     config: { ...CONFIG_PADRAO },
     meta: { versao: 1, seeded_em: agora.toISOString(), atualizado_em: agora.toISOString() },
   };

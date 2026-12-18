@@ -26,6 +26,9 @@ export type TipoErro =
 /** Qual motor produziu a análise. `llm-remoto` exige rota /api/analise + chave no servidor. */
 export type MotorAnalise = 'heuristico-local' | 'llm-remoto';
 
+/** Classificação estratégica do Analisador de Edital sobre cada matéria. */
+export type EstrategiaEdital = 'prioridade_alta' | 'tiro_curto' | 'base';
+
 export interface Materia {
   id: string;
   nome: string;
@@ -38,6 +41,8 @@ export interface Materia {
   dificuldade: number;
   /** 1-10 — regra de ouro: sobe +2 a cada erro registrado, cap 10 */
   nivel_alerta: number;
+  /** tópicos extraídos do edital colado; alimentam o checklist e o Caderno */
+  topicos_edital?: string[];
   created_at: string;
 }
 
@@ -198,6 +203,20 @@ export interface MetaApp {
   atualizado_em: string;
 }
 
+/**
+ * Estado do Analisador Estratégico de Edital: o texto colado, o prazo e o
+ * progresso do checklist. `importado_em` null = analisado, mas ainda não
+ * virou matéria do cronograma.
+ */
+export interface EstadoEdital {
+  semanas: number;
+  texto: string;
+  analisado_em: string;
+  importado_em: string | null;
+  /** chave `slug(matéria)::slug(tópico)` → true quando o aluno marca como estudado */
+  progresso: Record<string, boolean>;
+}
+
 export interface AppState {
   materias: Materia[];
   erros: RegistroErro[];
@@ -206,6 +225,7 @@ export interface AppState {
   fixacoes: RegistroFixacao[];
   ciclo: CicloDia | null;
   config: ConfigApp;
+  edital: EstadoEdital | null;
   meta: MetaApp;
 }
 
@@ -219,4 +239,49 @@ export interface NovoErroInput {
   gabarito: Alternativa;
   materia_id: string | null;
   banca?: string;
+  /** tópico escolhido no Caderno a partir do edital importado (opcional) */
+  topico_edital?: string | null;
+}
+
+/** Resposta da rota /api/analisar-erro */
+export interface AnaliseErroIA {
+  materia: string;
+  subtopico: string;
+  explicacao: string;
+  pegadinha: string;
+  flashcard: { frente: string; verso: string };
+  questoes_treino: Array<{
+    enunciado: string;
+    alternativas: Alternativa[];
+    correta: Alternativa;
+    comentario: string;
+  }>;
+}
+
+/** Resposta da rota /api/analisar-edital */
+export interface AnaliseEditalIA {
+  nome_concurso: string;
+  area_concurso: 'Policial' | 'Tribunais' | 'Fiscal e Controle' | 'Administrativa' | 'Bancária' | 'Saúde' | 'Geral';
+  banca: string;
+  materias: Array<{
+    nome: string;
+    peso_sugerido: number;
+    estrategia: 'Prioridade Alta' | 'Tiro Curto' | 'Base';
+    dica_estudo: string;
+    topicos: string[];
+  }>;
+  plano_geral: string;
+}
+
+/** Resposta da rota /api/otimizar-ciclo */
+export interface OtimizacaoCicloIA {
+  blocos: Array<{
+    materia_id: string;
+    materia_nome: string;
+    tipo: 'estudo' | 'revisao';
+    minutos: number;
+    motivo: string;
+    topico: string | null;
+  }>;
+  resumo: string;
 }

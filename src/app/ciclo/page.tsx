@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CalendarClock, Info, RefreshCcw, Timer } from 'lucide-react';
 import { useApp } from '@/store/AppProvider';
 import { Badge, Button, Campo, Card, Input, SectionCard, Select } from '@/components/ui';
@@ -14,6 +14,19 @@ export default function CicloPage() {
   const cfg = estado.config;
   const [linhas, setLinhas] = useState<string[]>([]);
   const vencidas = revisoesPendentes(estado.revisoes);
+
+  // diff vindo do Analisador de Edital: quem importa é levado para cá já com o resumo
+  useEffect(() => {
+    const bruto = window.sessionStorage.getItem('focoedital:import-avisos');
+    if (!bruto) return;
+    window.sessionStorage.removeItem('focoedital:import-avisos');
+    try {
+      const dado = JSON.parse(bruto) as { resumo: string; linhas: string[] };
+      setLinhas([dado.resumo, ...dado.linhas]);
+    } catch {
+      /* payload corrompido: segue sem o resumo */
+    }
+  }, []);
 
   const ranking = [...estado.materias]
     .map((m) => ({ m, ...calcularScore(m, estado.erros, vencidas) }))

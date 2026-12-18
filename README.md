@@ -51,13 +51,14 @@ src/
 ├── services/
 │   ├── storage.ts          camada de persistência (driver único)
 │   ├── analyzer.ts         motor local + ponte com a IA (analisarErroHibrido)
+│   ├── editalParser.ts     conteúdo programático → matérias, tópicos e estratégia
 │   ├── ia/                 prompt · schema · provedores · validação da resposta
 │   ├── scheduler.ts        revisão espaçada + geração do ciclo + diff legível
 │   ├── stats.ts            séries e agregações do termômetro
 │   └── seed.ts             cenário da primeira abertura
 ├── store/AppProvider.tsx   fonte única de verdade; aplica a regra de ouro
 ├── hooks/useTheme.ts       dark mode por classe, persistido, sem flash
-└── app/                    4 telas (/ · /caderno · /ciclo · /desempenho)
+└── app/                    5 telas (/ · /caderno · /edital · /ciclo · /desempenho)
     └── api/analise/        única rota do app: guarda a chave e fala com o modelo
 ```
 
@@ -103,6 +104,30 @@ tópicos e ordem embaralhada por semente (variação determinística, não aleat
 O motor remoto existe e é opcional: ver **IA (opcional)** abaixo. O heurístico
 continua sendo a reserva — nunca há tela vazia por falta de rede ou de chave.
 
+## Analisador Estratégico de Edital
+
+`services/editalParser.ts` transforma o "Conteúdo Programático" colado em plano de
+guerra, sem rede e sem chave:
+
+1. **matérias** — linha inteira em MAIÚSCULAS, ou título até dois-pontos em
+   MAIÚSCULAS/nome de disciplina conhecida ("LÍNGUA PORTUGUESA: crase; …" abre o
+   bloco e o resto da linha já é conteúdo); o título geral do edital não vira matéria;
+2. **tópicos** — quebra por `;`, quebra de linha e numeração (`1.`, `a)`), com
+   deduplicação por slug e teto de 40 por matéria; ponto só quebra tópico seguido
+   de maiúscula, para preservar "Lei 14.133" e "art. 5";
+3. **relevância (0-100)** — tamanho da lista + peso das palavras que as bancas mais
+   cobram (Constituição, Licitações, Atos administrativos, Probabilidade, Crase…);
+4. **estratégia** — `Prioridade alta` (relevância ≥ 55), `Tiro curto` (≥ 35 com até
+   8 tópicos) ou `Base`, cada uma com dica de estudo própria; `peso` 1-5 sai da
+   mesma escala e alimenta o algoritmo do ciclo.
+
+O estado vive na coleção `edital` (`texto`, `semanas`, `progresso` do checklist,
+`importado_em`). "Importar Matérias para o Meu Cronograma Dinâmico" casa as matérias
+pelo nome (atualiza peso/dificuldade quando já existia, cria quando não), grava os
+tópicos em `Materia.topicos_edital` e recalcula o ciclo — o diff aparece no `/ciclo`.
+Os tópicos importados também viram opção no formulário do Caderno: o escolhido entra
+em primeiro lugar em `analise.topicos` e é o assunto das três revisões criadas.
+
 ## IA (opcional)
 
 Por padrão o app não usa IA nenhuma: `analisarErro` é 100% local e determinístico.
@@ -147,6 +172,7 @@ Como o fallback é garantido:
 | --- | --- |
 | `/` | horas líquidas, erros da semana, revisões vencidas, bloco atual com Pomodoro (25/5, iniciar/pausar/concluir), fila de revisão espaçada |
 | `/caderno` | formulário com detecção em tempo real, cartão de resultado, flashcard, 2 questões de fixação, filtros e modo de revisão rápida |
+| `/edital` | cola o conteúdo programático, analisa matérias/tópicos, Plano de Guerra com checklist e importação para o cronograma |
 | `/ciclo` | matérias com peso/dificuldade, fila sequencial, "Recalcular ciclo com base nos erros" com o diff do que mudou, tabela do índice |
 | `/desempenho` | barras das últimas 7 dias com linha de meta, ranking por índice de erro e por alerta, backup/exportação |
 
@@ -163,7 +189,11 @@ gerados por `scripts/generate-icons.mjs` sem biblioteca de imagem.
 ## Verificação
 
 - `npm run typecheck` → sem erros.
-- `npm run build` → 7/7 páginas estáticas + `ƒ /api/analise` dinâmica, zero warning de tipagem.
+- `npm run build` → 8/8 páginas estáticas + `ƒ /api/analise` dinâmica, zero warning de tipagem.
+- Edital: parser validado fora do navegador no edital de exemplo (6 matérias,
+  39 tópicos, ritmo 5/semana); fluxo completo testado no navegador — análise,
+  checklist persistindo em `focoedital:v1:edital`, importação com diff no `/ciclo`
+  e tópico escolhido no Caderno entrando primeiro na fila de revisão.
 - Fluxos testados no navegador em 390 px e 1350 px, claro e escuro: seed,
   detecção automática, `+2` de alerta, três revisões criadas, recálculo do ciclo,
   fixação → `dominado` e `−1`, Pomodoro concluindo bloco e somando horas,

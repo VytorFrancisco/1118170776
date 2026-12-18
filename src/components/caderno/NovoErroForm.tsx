@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Loader2, ScanSearch, Sparkles, Wand2 } from 'lucide-react';
+import { Loader2, ScanSearch, Sparkles, Wand2, Lightbulb, HelpCircle } from 'lucide-react';
 import { useApp } from '@/store/AppProvider';
-import { Alternador, Badge, Button, Campo, PilhasOpcao, Select, TextArea } from '@/components/ui';
+import { Alternador, Badge, Button, Campo, Card, PilhasOpcao, Select, TextArea } from '@/components/ui';
 import { previsualizar } from '@/services/analyzer';
 import { cn } from '@/lib/utils';
-import type { Alternativa, FormatoQuestao, NovoErroInput, RegistroErro } from '@/types';
+import type { Alternativa, FormatoQuestao, NovoErroInput, RegistroErro, AnaliseErroIA } from '@/types';
+import { analisarErroComIA } from '@/services/iaGemini';
 
 const LETRAS: Alternativa[] = ['A', 'B', 'C', 'D', 'E'];
 const OPCAO_LETRAS = LETRAS.map((l) => ({ valor: l, rotulo: l }));
@@ -37,6 +38,26 @@ export function NovoErroForm({
   const [materia_id, setMateriaId] = useState<string>('');
   const [banca, setBanca] = useState('');
   const [erro, setErro] = useState<string>('');
+  const [topicoEdital, setTopicoEdital] = useState('');
+  const [analiseIA, setAnaliseIA] = useState<AnaliseErroIA | null>(null);
+  const [carregandoIA, setCarregandoIA] = useState(false);
+
+  // tópicos do edital importado viram opções do formulário do Caderno
+  const topicosEdital = useMemo(
+    () =>
+      materias.flatMap((m) =>
+        (m.topicos_edital ?? []).map((texto) => ({ texto, materia: m.nome, materia_id: m.id })),
+      ),
+    [materias],
+  );
+  const opcoesTopico = materia_id
+    ? topicosEdital.filter((t) => t.materia_id === materia_id)
+    : topicosEdital;
+
+  useEffect(() => {
+    setTopicoEdital((t) => (opcoesTopico.some((o) => o.texto === t) ? t : ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [materia_id, topicosEdital.length]);
 
   const opcoes = formato === 'multipla' ? OPCAO_LETRAS : OPCAO_CE;
 
@@ -58,6 +79,7 @@ export function NovoErroForm({
   async function salvar() {
     setErro('');
     setNotaMotor('');
+    setAnaliseIA(null);
     if (enunciado.trim().length < 25) {
       setErro('Cole o enunciado completo — o motor precisa do texto da questão para identificar o tópico.');
       return;
@@ -73,6 +95,7 @@ export function NovoErroForm({
       gabarito,
       materia_id: materia_id || null,
       banca: banca.trim(),
+      topico_edital: topicoEdital || null,
     };
     const res = await registrarErro(input, { viaIA: usarIA });
     if (res) {
@@ -82,7 +105,29 @@ export function NovoErroForm({
       setEnunciado('');
       setBanca('');
       setMateriaId('');
+      setTopicoEdital('');
       onSalvo({ erro: res.erro, avisos: res.aviso });
+
+      // Se a IA estava ligada, buscar análise completa com questões de treino
+      if (usarIA) {
+        setCarregandoIA(true);
+        try {
+          const materiaNome = res.erro.analise.materia_nome;
+          const { dados } = await analisarErroComIA(
+            input.enunciado,
+            input.formato,
+            input.resposta_marcada,
+            input.gabarito,
+            materiaNome,
+            input.banca,
+          );
+          setAnaliseIA(dados);
+        } catch (e) {
+          console.error('Erro ao buscar análise da IA:', e);
+        } finally {
+          setCarregandoIA(false);
+        }
+      }
     }
   }
 
@@ -169,6 +214,22 @@ export function NovoErroForm({
         </Campo>
       </div>
 
+      {opcoesTopico.length > 0 && (
+        <Campo
+          rotulo="Tópico do edital (opcional)"
+          dica="Vem do edital importado; quando escolhido, entra primeiro na fila de revisão da questão."
+        >
+          <Select value={topicoEdital} onChange={(e) => setTopicoEdital(e.target.value)}>
+            <option value="">Deixar o motor decidir</option>
+            {opcoesTopico.map((t) => (
+              <option key={`${t.materia_id}-${t.texto}`} value={t.texto}>
+                {t.materia} · {t.texto}
+              </option>
+            ))}
+          </Select>
+        </Campo>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Campo rotulo="Alternativa que você marcou" obrigatorio grupo>
           <PilhasOpcao opcoes={opcoes} valor={marcada} onChange={(v) => setMarcada(v as Alternativa)} />
@@ -234,6 +295,61 @@ export function NovoErroForm({
           <strong className="font-semibold text-ink-soft">24h · 7d · 30d</strong> criada.
         </p>
       </div>
+
+      {carregandoIA && (
+        <Card className="p-4">
+          <p className="flex items-center gap-2 text-[13px] text-ink-soft">
+            <Loader2 size={16} className="animate-spin text-brand-500" />
+            A IA está gerando questões de treino…
+          </p>
+        </Card>
+      )}
+
+      {analiseIA && (
+        <Card className="space-y-3 p-4">
+          <div className="flex items-center gap-2">
+            <Lightbulb size={16} className="text-amber-500" />
+            <h3 className="text-[14px] font-semibold">Análise da IA</h3>
+          </div>
+
+          <div className="space-y-2 text-[12.5px]">
+            <p>
+              <strong>Matéria:</strong> {analiseIA.materia} · <strong>Subtópico:</strong> {analiseIA.subtopico}
+            </p>
+            <p className="text-ink-soft">{analiseIA.explicacao}</p>
+            <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-rose-700 dark:text-rose-300">
+              <strong>Pegadinha:</strong> {analiseIA.pegadinha}
+            </p>
+            <div className="rounded-lg bg-brand-500/10 px-3 py-2">
+              <p className="font-medium text-brand-700 dark:text-brand-300">Flashcard:</p>
+              <p className="mt-1">{analiseIA.flashcard.frente}</p>
+              <p className="mt-1 text-ink-soft">→ {analiseIA.flashcard.verso}</p>
+            </div>
+          </div>
+
+          {analiseIA.questoes_treino.length > 0 && (
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+                <HelpCircle size={14} />
+                Questões de treino ({analiseIA.questoes_treino.length})
+              </p>
+              {analiseIA.questoes_treino.map((q, i) => (
+                <div key={i} className="rounded-lg border border-surface-line p-3 text-[12px]">
+                  <p className="mb-2">{q.enunciado}</p>
+                  <div className="space-y-1">
+                    {q.alternativas.map((alt, j) => (
+                      <p key={j} className={alt.startsWith(q.correta) ? 'font-semibold text-green-600 dark:text-green-400' : ''}>
+                        {alt}
+                      </p>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-ink-soft italic">{q.comentario}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

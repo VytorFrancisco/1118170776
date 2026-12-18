@@ -94,6 +94,7 @@ const COLECOES: Colecao[] = [
   'sessoes',
   'fixacoes',
   'ciclo',
+  'edital',
   'config',
   'meta',
 ];
@@ -122,6 +123,7 @@ export class StorageService {
       sessoes: (map.get('sessoes') as AppState['sessoes']) ?? [],
       fixacoes: (map.get('fixacoes') as AppState['fixacoes']) ?? [],
       ciclo: (map.get('ciclo') as AppState['ciclo']) ?? null,
+      edital: (map.get('edital') as AppState['edital']) ?? null,
       config,
       meta,
     };

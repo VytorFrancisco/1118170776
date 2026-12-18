@@ -11,6 +11,7 @@ import {
   Moon,
   NotebookPen,
   Plus,
+  ScrollText,
   Sparkles,
   Sun,
   Target,
@@ -24,6 +25,7 @@ import { contarVencidas } from '@/services/stats';
 const NAV = [
   { href: '/', rotulo: 'Hoje', icone: Home },
   { href: '/caderno', rotulo: 'Caderno', icone: NotebookPen },
+  { href: '/edital', rotulo: 'Edital', icone: ScrollText },
   { href: '/ciclo', rotulo: 'Ciclo', icone: CalendarClock },
   { href: '/desempenho', rotulo: 'Desempenho', icone: BarChart3 },
 ] as const;

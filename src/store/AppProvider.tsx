@@ -9,6 +9,7 @@ import type {
   BlocoCiclo,
   CicloDia,
   ConfigApp,
+  EstadoEdital,
   Materia,
   NovoErroInput,
   RegistroErro,
@@ -18,6 +19,8 @@ import { storage } from '@/services/storage';
 import { criarEstadoInicial } from '@/services/seed';
 import { analisarErro, analisarErroHibrido, consultarMotorIA } from '@/services/analyzer';
 import type { StatusMotorIA } from '@/services/analyzer';
+import type { ResultadoEdital } from '@/services/editalParser';
+import { slugTexto } from '@/services/editalParser';
 import {
   blocoAtual as pegarBlocoAtual,
   criarRevisoes,
@@ -67,6 +70,16 @@ interface ValorContexto {
   removerMateria: (id: string) => void;
 
   recalcularCiclo: () => string[];
+
+  /** Analisador Estratégico de Edital: texto colado, prazo e progresso do checklist */
+  edital: EstadoEdital | null;
+  salvarAnaliseEdital: (resultado: ResultadoEdital) => void;
+  marcarTopicoEstudado: (chave: string, estudado: boolean) => void;
+  importarEdital: (resultado: ResultadoEdital) => {
+    avisos: string[];
+    novas: string[];
+    atualizadas: string[];
+  };
   concluirBloco: (bloco_id: string, minutosReais?: number) => void;
   registrarSessaoManual: (materia_id: string, minutos: number, tipo?: 'estudo' | 'revisao') => void;
 
@@ -85,6 +98,7 @@ const ESTADO_VAZIO: AppState = {
   sessoes: [],
   fixacoes: [],
   ciclo: null,
+  edital: null,
   config: CONFIG_PADRAO,
   meta: { versao: 1, seeded_em: '', atualizado_em: '' },
 };
@@ -223,6 +237,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // pequena espera para o usuário perceber o processamento do motor
         await new Promise((r) => setTimeout(r, 480));
         analise = analisarErro(input, snapshot.materias).analise;
+      }
+      // Tópico escolhido no Caderno (vindo do edital importado) vai primeiro:
+      // é o assunto que o aluno quer na fila de revisão.
+      const topicoEscolhido = input.topico_edital?.trim();
+      if (topicoEscolhido && !analise.topicos.includes(topicoEscolhido)) {
+        analise = { ...analise, topicos: [topicoEscolhido, ...analise.topicos] };
       }
       const agora = new Date();
       const erro: RegistroErro = {
@@ -412,6 +432,84 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return linhas;
   }, []);
 
+  // ── Analisador Estratégico de Edital ───────────────────────────────────
+  const salvarAnaliseEdital = useCallback((resultado: ResultadoEdital) => {
+    setEstado((base) => ({
+      ...base,
+      edital: {
+        semanas: resultado.semanas,
+        texto: resultado.texto,
+        analisado_em: resultado.analisado_em,
+        importado_em: base.edital?.importado_em ?? null,
+        progresso: base.edital?.progresso ?? {},
+      },
+    }));
+  }, []);
+
+  const marcarTopicoEstudado = useCallback((chave: string, estudado: boolean) => {
+    setEstado((base) => {
+      if (!base.edital) return base;
+      const progresso = { ...base.edital.progresso };
+      if (estudado) progresso[chave] = true;
+      else delete progresso[chave];
+      return { ...base, edital: { ...base.edital, progresso } };
+    });
+  }, []);
+
+  /** Matérias do edital viram `Materia` do cronograma: peso e dificuldade novos,
+   *  histórico de erros preservado quando o nome já existia. */
+  const importarEdital = useCallback((resultado: ResultadoEdital) => {
+    const base = estadoRef.current;
+    const agora = new Date().toISOString();
+    const novas: string[] = [];
+    const atualizadas: string[] = [];
+    const materias = [...base.materias];
+
+    for (const m of resultado.materias) {
+      const chave = slugTexto(m.nome);
+      const indice = materias.findIndex((x) => slugTexto(x.nome) === chave);
+      const topicos = m.topicos.map((t) => t.texto);
+      if (indice >= 0) {
+        const alvo = materias[indice]!;
+        materias[indice] = { ...alvo, peso: m.peso, dificuldade: m.dificuldade, topicos_edital: topicos };
+        atualizadas.push(alvo.nome);
+      } else {
+        const hash = [...m.nome.toLowerCase()].reduce((a, c) => a + c.charCodeAt(0), 0);
+        const nova: Materia = {
+          id: uid('mat'),
+          nome: m.nome,
+          sigla: m.sigla,
+          cor: PALETA[hash % PALETA.length] as string,
+          peso: m.peso,
+          dificuldade: m.dificuldade,
+          nivel_alerta: 2,
+          topicos_edital: topicos,
+          created_at: agora,
+        };
+        materias.push(nova);
+        novas.push(nova.nome);
+      }
+    }
+
+    let proximo: AppState = {
+      ...base,
+      materias,
+      edital: {
+        semanas: resultado.semanas,
+        texto: resultado.texto,
+        analisado_em: resultado.analisado_em,
+        importado_em: agora,
+        progresso: base.edital?.progresso ?? {},
+      },
+    };
+    const antes = proximo.ciclo;
+    proximo = recalcularMantendoProgresso(proximo);
+    const avisos = explicarRecalculo(antes, proximo.ciclo as CicloDia, proximo.materias);
+    estadoRef.current = proximo;
+    setEstado(proximo);
+    return { avisos, novas, atualizadas };
+  }, []);
+
   const concluirBloco = useCallback((bloco_id: string, minutosReais?: number) => {
     setEstado((base) => {
       const bloco = base.ciclo?.blocos.find((b) => b.id === bloco_id);
@@ -529,6 +627,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     atualizarMateria,
     removerMateria,
     recalcularCiclo,
+    edital: estado.edital,
+    salvarAnaliseEdital,
+    marcarTopicoEstudado,
+    importarEdital,
     concluirBloco,
     registrarSessaoManual,
     atualizarConfig,
