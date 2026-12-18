@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "icons": "node scripts/generate-icons.mjs"
+    "icons": "node scripts/generate-icons.mjs",
+    "publicar": "node scripts/publicar.mjs"
   },
   "dependencies": {
     "lucide-react": "0.577.0",
